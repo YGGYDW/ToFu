@@ -796,7 +796,7 @@ class SubHandler(BaseHTTPRequestHandler):
             )
             return
 
-        if req_type in ['singbox', 'sing-box'] or (not req_type and any(k in ua for k in ['sing-box', 'singbox', 'nekobox', 'karing'])):
+        if req_type in ['singbox', 'sing-box'] or (not req_type and any(k in ua for k in ['sing-box', 'singbox', 'nekobox'])):
             self._send_text_response(
                 generate_singbox_json(env, profile=req_profile, include_xhttp=include_xhttp),
                 'application/json; charset=utf-8',
