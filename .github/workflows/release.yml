@@ -1,0 +1,41 @@
+name: Release Modular ToFu
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  test-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+
+      - name: Install shellcheck
+        run: |
+          if ! command -v shellcheck >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y shellcheck || echo "::warning::shellcheck install failed, skipping"
+          fi
+
+      - name: Run checks and build release tarball
+        run: |
+          chmod +x tests/check_all.sh scripts/build_release.sh tofu.sh scripts/hy2-redirect.sh sub/sub_server.py
+          ./scripts/build_release.sh "${GITHUB_REF_NAME}"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@da05d552573ad5aba039eaac05058a918a7bf631
+        with:
+          files: |
+            dist/tofu-${{ github.ref_name }}.tar.gz
+            dist/tofu-${{ github.ref_name }}.tar.gz.sha256
+          body_path: RELEASE_NOTES.md
+          generate_release_notes: true
