@@ -35,7 +35,7 @@ install_all() {
     echo -e "   ├─ 端口分配: 主端口 8443 │ 动态跳跃段 20000-50000"
     echo -e "   ├─ 核心定位: 【暴力带宽】"
     echo -e "   ├─ 特点属性: 面向 UDP 网络与高延迟/丢包场景，不可套 CDN，两种证书方式可选"
-    echo -e "   └─ 调度内核: 客户端调度 ${green}Xray / sing-box${plain} 内核\n"
+    echo -e "   └─ 调度内核: 客户端调度 ${green}Xray${plain} 内核\n"
 
     echo -e "✅ ${bold}${yellow}节点 3【XHTTP】：${plain}"
     echo -e "   ${bold}VLESS + XHTTP + TLS${plain}"
