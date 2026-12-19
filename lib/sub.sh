@@ -718,7 +718,7 @@ change_sub_port() {
     echo -e "${cyan}────────────────────────────────────────────────────────────────────────${plain}"
     echo -e "    ${green}1.${plain} 重新随机生成高位端口 (50001-60000)"
     echo
-    echo -e "    ${green}2.${plain} 手动自定义输入端口 (50001-60000)"
+    echo -e "    ${green}2.${plain} 手动自定义输入端口 (1024-65535)"
     echo
     echo -e "    ${green}0.${plain} 取消返回"
     echo -e "${cyan}========================================================================${plain}"
@@ -734,21 +734,31 @@ change_sub_port() {
                 ;;
             2)
                 while true; do
-                    read -rp "请输入自定义订阅端口 (50001-60000): " custom_p
-                    if [[ "$custom_p" =~ ^[0-9]+$ ]] && (( 10#$custom_p >= 50001 && 10#$custom_p <= 60000 )); then
-                        custom_p=$((10#$custom_p))
+                    read -rp "请输入自定义订阅端口 (1024-65535，按 0 取消): " custom_p || return 0
+                    custom_p=$(echo "$custom_p" | tr -d '[:space:]')
+                    [[ "$custom_p" == "0" ]] && return 0
+                    if [[ "$custom_p" =~ ^0*([1-9][0-9]{0,4})$ ]] && (( 10#${BASH_REMATCH[1]} >= 1024 && 10#${BASH_REMATCH[1]} <= 65535 )); then
+                        custom_p=$((10#${BASH_REMATCH[1]}))
                         if (( custom_p == SUB_PORT )); then
                             info "输入的端口与当前端口相同，无需修改。"
                             return 0
                         fi
-                        if check_port_occupied "$custom_p" "tcp"; then
+                        if [[ "${PORT_REALITY:-}" =~ ^[0-9]+$ ]] && (( custom_p == 10#$PORT_REALITY )); then
+                            warn "端口 ${custom_p} 已被【节点 1 (REALITY)】占用，请换用其他端口！"
+                        elif [[ "${PORT_HY2:-}" =~ ^[0-9]+$ ]] && (( custom_p == 10#$PORT_HY2 )); then
+                            warn "端口 ${custom_p} 已被【节点 2 (Hysteria 2)】占用，请换用其他端口！"
+                        elif [[ "${PORT_XHTTP:-}" =~ ^[0-9]+$ ]] && (( custom_p == 10#$PORT_XHTTP )); then
+                            warn "端口 ${custom_p} 已被【节点 3 (XHTTP)】占用，请换用其他端口！"
+                        elif [[ -n "${CF_CDN_DOMAIN:-}" && "${CF_CDN_PORT:-}" =~ ^[0-9]+$ ]] && (( custom_p == 10#$CF_CDN_PORT )); then
+                            warn "端口 ${custom_p} 已被【节点 4 (CF-CDN-XHTTP)】占用，请换用其他端口！"
+                        elif check_port_occupied "$custom_p" "tcp"; then
                             warn "端口 ${custom_p} 已被系统其他进程占用，请换用其他端口！"
                         else
                             new_sub_port="$custom_p"
                             break
                         fi
                     else
-                        warn "端口无效，请输入 50001-60000 之间的有效端口！"
+                        warn "端口无效，请输入 1024-65535 之间的有效端口！"
                     fi
                 done
                 break
