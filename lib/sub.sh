@@ -243,7 +243,6 @@ for v in [lbl.get('reality',''), lbl.get('hy2',''), lbl.get('xhttp',''), lbl.get
 ${sub_url}
 【显式格式订阅（可选）】
 Clash/Mihomo : ${sub_url}?target=clash   (或 ${sub_url}/clash.yaml)
-Sing-box     : ${sub_url}?target=singbox (完整分流可加 &profile=full；官方无 XHTTP 内核加 &flavor=official)
 Base64 链接  : ${sub_url}?target=v2ray   (或 ${sub_url}/nodes.txt)
 ────────────────────────────────────────────────────────────────────────
 【节点1】${label_reality}
@@ -641,8 +640,8 @@ subscription_management_menu() {
         echo -e "  当前安全密钥 : ${cyan}${masked_token}${plain}"
         echo -e "  节点名前缀   : ${cyan}${NODE_PREFIX:-未设置}${plain}  |  导出 IP 栈 : ${cyan}${ip_mode_desc}${plain}"
         echo -e "  完整订阅地址 : ${bold}${green}${sub_base}${plain}"
-        echo -e "  显式格式参数 : ${cyan}?target=clash | singbox | v2ray  (或后缀 /clash.yaml)${plain}"
-        echo -e "  完整分流模板 : ${cyan}Clash 默认含防泄漏 DNS+CN直连；Sing-box 可加 ?target=singbox&profile=full (官方内核加 &flavor=official)${plain}"
+        echo -e "  显式格式参数 : ${cyan}?target=clash | v2ray  (或后缀 /clash.yaml)${plain}"
+        echo -e "  完整分流模板 : ${cyan}Clash 默认含防泄漏 DNS+CN直连${plain}"
         echo -e "${cyan}────────────────────────────────────────────────────────────────────────${plain}"
         echo
         echo -e "    ${green}1.${plain} 一键重置订阅密钥 Token"

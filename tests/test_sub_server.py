@@ -227,7 +227,8 @@ with tempfile.TemporaryDirectory() as tmpdir:
         h, b = req('GET', '/sub/tokmodtest123/singbox.json?flavor=official', 'curl/8.0')
         assert '200 OK' in h and 'XHTTP' not in b
         h, b = req('GET', '/sub/tokmodtest123', 'Karing/1.2.26')
-        assert '200 OK' in h and 'XHTTP' in b
+        karing_links = base64.b64decode(b).decode('utf-8').strip().splitlines()
+        assert '200 OK' in h and len(karing_links) == 4 and any('pcs=' in ln for ln in karing_links)
         h, b = req('GET', '/sub/tokmodtest123?target=v2ray', 'clash-verge/v2.5.10')
         assert '200 OK' in h and 'hpkp=' not in base64.b64decode(b).decode('utf-8')
         h, b = req('HEAD', '/sub/tokmodtest123', 'v2rayN/8.0.1')
