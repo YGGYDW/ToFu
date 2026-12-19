@@ -773,7 +773,7 @@ class SubHandler(BaseHTTPRequestHandler):
 
         link_r, link_h, link_x, link_cdn = generate_links(env)
 
-        if req_type in ('v2ray', 'base64', 'links'):
+        if req_type in ('v2ray', 'base64', 'links') or (not req_type and 'karing' in ua):
             all_links = f'{link_r}\n{link_h}\n{link_x}\n'
             if link_cdn:
                 all_links += f'{link_cdn}\n'
