@@ -47,9 +47,24 @@ show_dashboard_panel() {
         [[ "$raw_cpu" =~ ^[0-9]+(\.[0-9]+)?$ ]] && cpu_usage="$raw_cpu"
     fi
 
-    local bbr_flag=0
+    local bbr_flag=0 fq_flag=0 buf_mb=0
     if sysctl -n net.ipv4.tcp_congestion_control 2>/dev/null | grep -qw "bbr"; then
         bbr_flag=1
+    fi
+    local def_iface=""
+    def_iface=$(ip -o route show default 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="dev"){print $(i+1); exit}}')
+    [[ -z "$def_iface" ]] && def_iface=$(ip -6 -o route show default 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="dev"){print $(i+1); exit}}')
+    if [[ -n "$def_iface" ]] && command -v tc >/dev/null 2>&1; then
+        tc qdisc show dev "$def_iface" 2>/dev/null | awk '$2=="fq" && ($4=="root" || $3=="root"){found=1} END{exit !found}' && fq_flag=1
+    elif sysctl -n net.core.default_qdisc 2>/dev/null | grep -qw "fq"; then
+        fq_flag=1
+    fi
+    local cur_rmem cur_wmem min_buf
+    cur_rmem=$(sysctl -n net.core.rmem_max 2>/dev/null || echo 0)
+    cur_wmem=$(sysctl -n net.core.wmem_max 2>/dev/null || echo 0)
+    if [[ "$cur_rmem" =~ ^[0-9]+$ && "$cur_wmem" =~ ^[0-9]+$ ]]; then
+        min_buf=$(( cur_rmem < cur_wmem ? cur_rmem : cur_wmem ))
+        (( min_buf >= 8388608 )) && buf_mb=$(( min_buf / 1048576 ))
     fi
 
     local os_pretty=""
@@ -199,7 +214,7 @@ show_dashboard_panel() {
     local cert_lines_raw
     cert_lines_raw=$(collect_cert_status_lines)
 
-    TOFU_CERT_LINES="$cert_lines_raw" python3 - "$pid" "$mem_mb" "$cpu_usage" "$bbr_flag" "$os_pretty" "$ver_display" "$ipv4" "$ipv6" "$warp_flag" \
+    TOFU_CERT_LINES="$cert_lines_raw" TOFU_FQ_FLAG="$fq_flag" TOFU_BUF_MB="$buf_mb" python3 - "$pid" "$mem_mb" "$cpu_usage" "$bbr_flag" "$os_pretty" "$ver_display" "$ipv4" "$ipv6" "$warp_flag" \
         "$p_reality" "$p_reality_listen" "$p_reality_proc" \
         "$p_hy2" "$p_hy2_listen" "$p_hy2_proc" "$p_hop" \
         "$p_xhttp" "$p_xhttp_listen" "$p_xhttp_proc" \
@@ -238,9 +253,16 @@ def visible_width(s):
             w += 1
     return w
 
+fq_flag = os.environ.get('TOFU_FQ_FLAG', '0')
+buf_mb = int(os.environ.get('TOFU_BUF_MB', '0') or 0)
 is_running = bool(pid.strip())
 status_text = f"{C_GREEN}[ 运行中 ]{C_RESET}" if is_running else f"{C_RED}[ 未运行 ]{C_RESET}"
-bbr_status = f"{C_GREEN}BBR 已开启{C_RESET}" if bbr_flag == "1" else f"{C_YELLOW}BBR 未开启{C_RESET}"
+if bbr_flag == "1" and fq_flag == "1" and buf_mb >= 8:
+    bbr_status = f"{C_GREEN}BBR+fq ({buf_mb}MB){C_RESET}"
+elif bbr_flag == "1":
+    bbr_status = f"{C_GREEN}BBR 已开启{C_RESET}"
+else:
+    bbr_status = f"{C_YELLOW}BBR 未开启{C_RESET}"
 
 if is_running:
     proc_info = f"PID {C_CYAN}{pid}{C_RESET}  |  内存 {C_GREEN}{mem_mb}MB{C_RESET}  |  CPU {C_CYAN}{cpu_usage}%{C_RESET}  |  {bbr_status}"

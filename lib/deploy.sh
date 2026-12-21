@@ -420,11 +420,17 @@ uninstall_all() {
     if [[ -f "${CONFIG_DIR}/tofu_bbr_managed" ]]; then
         rm -f /etc/sysctl.d/99-tofu-bbr.conf
         if [[ -f "$SYSTEM_STATE_FILE" ]]; then
-            local prior_cc prior_qdisc
+            local prior_cc prior_qdisc prior_rmem prior_wmem prior_slow
             prior_cc=$(awk -F '\t' '$1=="tcp_congestion_control" {print $2}' "$SYSTEM_STATE_FILE")
             prior_qdisc=$(awk -F '\t' '$1=="default_qdisc" {print $2}' "$SYSTEM_STATE_FILE")
+            prior_rmem=$(awk -F '\t' '$1=="rmem_max" {print $2}' "$SYSTEM_STATE_FILE")
+            prior_wmem=$(awk -F '\t' '$1=="wmem_max" {print $2}' "$SYSTEM_STATE_FILE")
+            prior_slow=$(awk -F '\t' '$1=="tcp_slow_start_after_idle" {print $2}' "$SYSTEM_STATE_FILE")
             [[ -n "$prior_cc" && "$prior_cc" != unknown ]] && sysctl -w "net.ipv4.tcp_congestion_control=$prior_cc" >/dev/null 2>&1 || true
             [[ -n "$prior_qdisc" && "$prior_qdisc" != unknown ]] && sysctl -w "net.core.default_qdisc=$prior_qdisc" >/dev/null 2>&1 || true
+            [[ -n "$prior_rmem" && "$prior_rmem" != unknown ]] && sysctl -w "net.core.rmem_max=$prior_rmem" >/dev/null 2>&1 || true
+            [[ -n "$prior_wmem" && "$prior_wmem" != unknown ]] && sysctl -w "net.core.wmem_max=$prior_wmem" >/dev/null 2>&1 || true
+            [[ -n "$prior_slow" && "$prior_slow" != unknown ]] && sysctl -w "net.ipv4.tcp_slow_start_after_idle=$prior_slow" >/dev/null 2>&1 || true
         fi
     fi
 
