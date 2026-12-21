@@ -85,6 +85,7 @@ CERT_SHA256="${CERT_SHA256:-}"
 HY2_MODE="${HY2_MODE:-1}"
 HY2_DOMAIN="${HY2_DOMAIN:-}"
 HY2_PIN_SHA256="${HY2_PIN_SHA256:-}"
+XHTTP_REUSE_HY2_CERT="${XHTTP_REUSE_HY2_CERT:-0}"
 SUB_PORT=${SUB_PORT:-54328}
 SUB_TOKEN="${SUB_TOKEN:-}"
 SUB_ENABLED=${SUB_ENABLED:-1}
@@ -114,6 +115,7 @@ load_env_data() {
     IP_MODE=${IP_MODE:-auto}
     NODE_PREFIX=${NODE_PREFIX:-}
     WARP_STRATEGY=${WARP_STRATEGY:-ForceIPv4v6}
+    XHTTP_REUSE_HY2_CERT=${XHTTP_REUSE_HY2_CERT:-0}
     SUB_PORT=${SUB_PORT:-}
     SUB_TOKEN=${SUB_TOKEN:-}
     SUB_ENABLED=${SUB_ENABLED:-1}
@@ -144,6 +146,7 @@ load_env_data() {
     HY2_MODE=1
     HY2_DOMAIN=""
     HY2_PIN_SHA256=""
+    XHTTP_REUSE_HY2_CERT="0"
     SUB_PORT=""
     SUB_TOKEN=""
     SUB_ENABLED=1
@@ -195,6 +198,9 @@ load_env_data() {
                 ;;
             HY2_MODE)
                 [[ "$value" =~ ^[12]$ ]] && printf -v "$key" '%s' "$value"
+                ;;
+            XHTTP_REUSE_HY2_CERT)
+                [[ "$value" =~ ^[01]$ ]] && printf -v "$key" '%s' "$value"
                 ;;
             SUB_TOKEN)
                 [[ "$value" =~ ^[[:alnum:]_-]+$ ]] && printf -v "$key" '%s' "$value"

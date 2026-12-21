@@ -592,7 +592,7 @@ configure_hy2_security() {
         echo -e "  2. 无域名模式（自签证书 + pinSHA-256）"
         echo -e "${cyan}------------------------------------------------------------${plain}"
         echo -e "✅ 提示：自备域名模式的抗封锁能力/隐蔽性 远高于无域名模式，请尽量使用自备域名模式"
-        echo -e "✅ 提示：自备域名模式，将订阅链接，自动启用 HTTPS TLS 加密"
+        echo -e "✅ 提示：自备域名模式，【Hysteria 2】、【XHTTP-VLESS+TLS】、【订阅链接】都将使用此域名证书。"
         echo -e "${cyan}------------------------------------------------------------${plain}"
         local h_choice
         read -rp "请输入选项 [默认: 1]: " h_choice
@@ -602,7 +602,16 @@ configure_hy2_security() {
                 HY2_MODE=2
                 HY2_DOMAIN=""
                 HY2_PIN_SHA256=""
+                XHTTP_REUSE_HY2_CERT="0"
                 if configure_hy2_custom_cert; then
+                    local reuse_ans
+                    read -rp "是否同时将该域名证书复用给节点 3 (XHTTP)？[Y/n] (默认: Y，选 n 则节点 3 保持自签证书): " reuse_ans
+                    reuse_ans=${reuse_ans:-Y}
+                    if [[ "$reuse_ans" =~ ^[Nn]$ ]]; then
+                        XHTTP_REUSE_HY2_CERT="0"
+                    else
+                        XHTTP_REUSE_HY2_CERT="1"
+                    fi
                     break
                 fi
                 ;;
@@ -610,6 +619,7 @@ configure_hy2_security() {
                 HY2_MODE=1
                 HY2_DOMAIN=""
                 HY2_PIN_SHA256="$CERT_SHA256"
+                XHTTP_REUSE_HY2_CERT="0"
                 break
                 ;;
             *)

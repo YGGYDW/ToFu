@@ -540,6 +540,13 @@ configure_ip_export_mode() {
         info "正在重新探测服务器 IPv4 / IPv6 地址..."
         get_public_ip
         save_env_data
+    elif [[ -z "$IPV6" ]]; then
+        local det_v6=""
+        det_v6=$(curl -fs6m2 "https://api64.ipify.org" 2>/dev/null | tr -d '[:space:]' || echo "")
+        if validate_ip_literal "$det_v6" "6"; then
+            IPV6="$det_v6"
+            save_env_data
+        fi
     fi
     local mode_label="自动 (默认)"
     [[ "$IP_MODE" == "4" ]] && mode_label="仅 IPv4"
@@ -658,9 +665,11 @@ subscription_management_menu() {
         echo
         echo -e "    ${green}6.${plain} 节点切换IPv4或IPv6"
         echo
+        echo -e "    ${green}7.${plain} 节点 3 (XHTTP) 证书切换"
+        echo
         echo -e "    ${green}0.${plain} 返回上级菜单"
         echo -e "${cyan}========================================================================${plain}"
-        read -rp "请输入操作序号 [0-6]: " sub_opt || return 0
+        read -rp "请输入操作序号 [0-7]: " sub_opt || return 0
         case "$sub_opt" in
             1) reset_sub_token ;;
             2) load_module port && node_port_management_menu ;;
@@ -668,14 +677,78 @@ subscription_management_menu() {
             4) configure_sub_https_menu ;;
             5) configure_node_prefix ;;
             6) configure_ip_export_mode ;;
+            7) configure_xhttp_cert_menu ;;
             0)
                 return 0
                 ;;
             *)
-                warn "输入错误，请输入 0-6 之间的操作序号！"
+                warn "输入错误，请输入 0-7 之间的操作序号！"
                 sleep 1
                 ;;
         esac
+    done
+}
+
+configure_xhttp_cert_menu() {
+    load_module env cert xray service
+    while true; do
+        clear
+        show_logo
+        local hy2_crt="${CONFIG_DIR}/certs/hy2.crt"
+        local hy2_key="${CONFIG_DIR}/certs/hy2.key"
+        local has_hy2_cert=0
+        [[ "$HY2_MODE" == "2" && -n "$HY2_DOMAIN" && -f "$hy2_crt" && -f "$hy2_key" ]] && has_hy2_cert=1
+        local cur_desc="自签证书 (ecc.crt + SHA256 指纹)"
+        if [[ "${XHTTP_REUSE_HY2_CERT:-0}" == "1" && $has_hy2_cert -eq 1 ]]; then
+            cur_desc="复用节点 2 域名证书 (${HY2_DOMAIN})"
+        fi
+        echo -e "${cyan}========================================================================${plain}"
+        echo -e "                     ${bold}${yellow}节点 3 (XHTTP) 证书切换${plain}"
+        echo -e "${cyan}========================================================================${plain}"
+        echo -e "  当前证书模式 : ${green}${cur_desc}${plain}"
+        if [[ $has_hy2_cert -eq 1 ]]; then
+            echo -e "  可用域名证书 : ${cyan}${HY2_DOMAIN}${plain}"
+        else
+            echo -e "  可用域名证书 : ${yellow}未配置 (节点 2 当前为无域名模式或缺失 hy2.crt)${plain}"
+        fi
+        echo -e "${cyan}────────────────────────────────────────────────────────────────────────${plain}"
+        echo -e "    ${green}1.${plain} 复用节点 2 (Hy2) 域名证书【推荐】"
+        echo
+        echo -e "    ${green}2.${plain} 使用自签证书 (ecc.crt + SHA256 指纹)"
+        echo
+        echo -e "    ${green}0.${plain} 返回上级菜单"
+        echo -e "${cyan}========================================================================${plain}"
+        local c_opt
+        read -rp "请输入操作序号 [0-2]: " c_opt || return 0
+        case "$c_opt" in
+            1)
+                if [[ $has_hy2_cert -ne 1 ]]; then
+                    warn "当前未检测到节点 2 (Hy2) 的域名证书，无法复用！请先在重新部署或证书配置中为节点 2 绑定域名。"
+                    sleep 2
+                    continue
+                fi
+                XHTTP_REUSE_HY2_CERT="1"
+                ;;
+            2)
+                XHTTP_REUSE_HY2_CERT="0"
+                ;;
+            0)
+                return 0
+                ;;
+            *)
+                warn "输入无效，请输入 0-2！"
+                sleep 1
+                continue
+                ;;
+        esac
+        save_env_data || return 1
+        generate_server_config || return 1
+        restart_service
+        generate_client_links
+        restart_sub_service
+        success "节点 3 (XHTTP) 证书模式已切换，请更新客户端订阅！"
+        sleep 1.5
+        return 0
     done
 }
 

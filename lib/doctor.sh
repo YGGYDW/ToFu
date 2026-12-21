@@ -23,7 +23,9 @@ collect_cert_status_lines() {
         echo -e "  ├─ 订阅 HTTPS 状态说明          : ${yellow}⚠️ $(format_sub_fallback_reason "$SUB_RESOLVED_REASON")${plain}"
     fi
 
-    if [[ -f "$ecc_crt" ]]; then
+    if [[ "${XHTTP_REUSE_HY2_CERT:-0}" == "1" && "$HY2_MODE" == "2" && -f "$hy2_crt" ]]; then
+        report_cert_expiry "XHTTP 复用 SSL 证书 (${HY2_DOMAIN:-自备})" "$hy2_crt"
+    elif [[ -f "$ecc_crt" ]]; then
         report_cert_expiry "XHTTP 自签 TLS 证书 (SHA256: ${CERT_SHA256:0:12}...)" "$ecc_crt"
     fi
 }

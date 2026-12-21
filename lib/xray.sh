@@ -248,6 +248,12 @@ generate_server_config() {
         hy2_cert="${CONFIG_DIR}/certs/hy2.crt"
         hy2_key="${CONFIG_DIR}/certs/hy2.key"
     fi
+    local xhttp_cert="${CONFIG_DIR}/certs/ecc.crt"
+    local xhttp_key="${CONFIG_DIR}/certs/ecc.key"
+    if [[ "${XHTTP_REUSE_HY2_CERT:-0}" == "1" && "$HY2_MODE" == "2" && -f "${CONFIG_DIR}/certs/hy2.crt" && -f "${CONFIG_DIR}/certs/hy2.key" ]]; then
+        xhttp_cert="${CONFIG_DIR}/certs/hy2.crt"
+        xhttp_key="${CONFIG_DIR}/certs/hy2.key"
+    fi
     local prev_warp_mode
     prev_warp_mode=$(get_warp_backend_mode)
 
@@ -357,8 +363,8 @@ generate_server_config() {
           "alpn": ["h2", "http/1.1"],
           "certificates": [
             {
-              "certificateFile": "${CONFIG_DIR}/certs/ecc.crt",
-              "keyFile": "${CONFIG_DIR}/certs/ecc.key"
+              "certificateFile": "${xhttp_cert}",
+              "keyFile": "${xhttp_key}"
             }
           ]
         }

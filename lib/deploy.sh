@@ -42,7 +42,7 @@ install_all() {
     echo -e "   ├─ 协议架构: 应用层 VLESS │ 传输层 XHTTP │ 安全层 TLS"
     echo -e "   ├─ 端口分配: 端口 2053 (TCP)"
     echo -e "   ├─ 核心定位: 【直连备用】"
-    echo -e "   ├─ 特点属性: 免域名、自签证书指纹校验，原生直连输出。"
+    echo -e "   ├─ 特点属性: 域名证书、自签证书 自由选择。"
     echo -e "   └─ 调度内核: 客户端调度 ${green}Xray${plain} 内核\n"
 
     echo -e "${cyan}============================ 请选择部署模式 ============================${plain}"
@@ -231,6 +231,7 @@ clean_wipe_for_reinstall() {
     WARP_STRATEGY="ForceIPv4v6"
     HY2_MODE=1
     HY2_DOMAIN=""
+    XHTTP_REUSE_HY2_CERT="0"
     TLS_SNI=""
     ACME_EMAIL=""
     ACME_PREFERRED_CA=""
