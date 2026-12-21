@@ -164,11 +164,20 @@ PY
 
 register_warp_wireguard() {
     local out_path="${1:-${WARP_WG_FILE}}"
-    local use_v6_endpoint=0
+    local use_v6_endpoint=0 has_v6_route=0
+    if ip -6 route get 2606:4700:d0::a29f:c001 >/dev/null 2>&1; then
+        has_v6_route=1
+    fi
     if [[ -z "$IPV4" ]] && ip -6 route get 2001:4860:4860::8888 >/dev/null 2>&1; then
         if ! curl -fs4m3 "https://api.ipify.org" >/dev/null 2>&1; then
             use_v6_endpoint=1
         fi
+    fi
+    local wg_endpoint="162.159.192.1:2408"
+    if [[ $use_v6_endpoint -eq 1 ]]; then
+        wg_endpoint="[2606:4700:d0::a29f:c001]:2408"
+    elif [[ $has_v6_route -eq 1 ]]; then
+        wg_endpoint="engage.cloudflareclient.com:2408"
     fi
 
     if ! command -v openssl >/dev/null 2>&1; then
@@ -198,7 +207,7 @@ import base64, datetime, json, os, secrets, string, sys, urllib.error, urllib.re
 lines = sys.stdin.read().splitlines()
 if len(lines) < 4:
     raise SystemExit('Missing registration input')
-priv_key, pub_key, v6_only, out_path = lines[0], lines[1], lines[2] == '1', lines[3]
+priv_key, pub_key, endpoint, out_path = lines[0], lines[1], (lines[2].strip() or '162.159.192.1:2408'), lines[3]
 alphabet = string.ascii_letters + string.digits
 install_id = ''.join(secrets.choice(alphabet) for _ in range(22))
 fcm_suffix = ''.join(secrets.choice(alphabet + '-_') for _ in range(134))
@@ -264,7 +273,6 @@ if v6 and '/' not in v6:
 
 peers = cfg.get('peers') or []
 peer_pub = str((peers[0] if peers else {}).get('public_key') or 'bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=').strip()
-endpoint = '[2606:4700:d0::a29f:c001]:2408' if v6_only else 'engage.cloudflareclient.com:2408'
 
 wg_cfg = {
     'private_key': priv_key,
@@ -291,7 +299,7 @@ except Exception:
         pass
     raise
 PY
-    printf '%s\n%s\n%s\n%s\n' "$priv_key" "$pub_key" "$use_v6_endpoint" "$out_path" | python3 "$reg_py" || reg_rc=$?
+    printf '%s\n%s\n%s\n%s\n' "$priv_key" "$pub_key" "$wg_endpoint" "$out_path" | python3 "$reg_py" || reg_rc=$?
     rm -f "$reg_py"
     if [[ $reg_rc -ne 0 ]]; then
         error "向 Cloudflare 官方 API 注册 WireGuard 密钥失败（可能触发限流 429 或网络受阻）。"
