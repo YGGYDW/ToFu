@@ -31,7 +31,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/YGGYDW/ToFu/main/tofu.sh)
 | :--- | :--- | :--- | :--- |
 | 节点 1 | `VLESS + REALITY + Vision` | `443 / TCP` | 不需要域名，可选任意SNI |
 | 节点 2 | `Hysteria 2` | `8443 / UDP` + 端口跳跃 | 有无域名均可，推荐使用域名证书 |
-| 节点 3 | `VLESS + XHTTP + TLS` | `2053 / TCP` | 不需要域名，自带证书指纹校验 |
+| 节点 3 | `VLESS + XHTTP + TLS` | `2053 / TCP` | 域名证书、自签证书自由选择（可复用节点 2 域名证书或自签指纹校验） |
 | 节点 4（可选） | `XHTTP + CDN (+ WARP)` | 端口默认2083，可自定义 | 用于套 Cloudflare CDN，可开启 WireGuard WARP 出站，需要托管在Cloudflare的域名 |
 
 说明：
@@ -58,6 +58,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/YGGYDW/ToFu/main/tofu.sh)
    - **订阅 HTTPS 与域名证书设置**：只要第 2 节点（Hy2）配了域名证书，订阅链接就会自动升级成 TLS 加密的 https ，也可以在这里给订阅单独绑定其他域名，或者临时切回未加密的 HTTP。
    - **设置节点名前缀**：多台 VPS 时方便区分（比如加个 `US-`、`JP-`）。
    - **节点切换 IPv4 或 IPv6**：如果 VPS 同时有 IPv4 和 IPv6，可以指定节点链接和订阅里固定填 IPv4 还是 IPv6 地址（比如本地没 IPv6 就固定用 IPv4）。
+   - **节点 3 (XHTTP) 证书切换**：如果节点 2（Hy2）配了域名证书，可以随时在这里把节点 3 在“复用域名证书”和“自签证书”之间一键切换。
 4. **重启 / 停止 ToFu 服务**：控制 Xray 和订阅服务启停。
 5. **重新部署节点**：清空现有节点配置重新走一遍安装流程（中途取消或失败会自动恢复原配置）。
 6. **卸载 ToFu 组件**：停止服务、清理程序文件和防火墙规则。
