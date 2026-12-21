@@ -201,30 +201,87 @@ remove_recorded_packages() {
     esac
 }
 
+get_default_route_iface() {
+    local iface=""
+    iface=$(ip -o route show default 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="dev"){print $(i+1); exit}}')
+    if [[ -z "$iface" ]]; then
+        iface=$(ip -6 -o route show default 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="dev"){print $(i+1); exit}}')
+    fi
+    printf '%s' "$iface"
+}
+
 enable_bbr() {
     info "正在检测并优化系统 TCP BBR 加速..."
     mkdir -p "$CONFIG_DIR"
+    local cur_cc cur_qdisc cur_rmem cur_wmem cur_slow
+    cur_cc=$(sysctl -n net.ipv4.tcp_congestion_control 2>/dev/null || echo unknown)
+    cur_qdisc=$(sysctl -n net.core.default_qdisc 2>/dev/null || echo unknown)
+    cur_rmem=$(sysctl -n net.core.rmem_max 2>/dev/null || echo unknown)
+    cur_wmem=$(sysctl -n net.core.wmem_max 2>/dev/null || echo unknown)
+    cur_slow=$(sysctl -n net.ipv4.tcp_slow_start_after_idle 2>/dev/null || echo unknown)
+
     if [[ ! -f "$SYSTEM_STATE_FILE" ]]; then
-        printf 'tcp_congestion_control\t%s\ndefault_qdisc\t%s\n' \
-            "$(sysctl -n net.ipv4.tcp_congestion_control 2>/dev/null || echo unknown)" \
-            "$(sysctl -n net.core.default_qdisc 2>/dev/null || echo unknown)" > "$SYSTEM_STATE_FILE"
+        printf 'tcp_congestion_control\t%s\ndefault_qdisc\t%s\nrmem_max\t%s\nwmem_max\t%s\ntcp_slow_start_after_idle\t%s\n' \
+            "$cur_cc" "$cur_qdisc" "$cur_rmem" "$cur_wmem" "$cur_slow" > "$SYSTEM_STATE_FILE"
     fi
-    if ! sysctl -n net.ipv4.tcp_congestion_control 2>/dev/null | grep -qw "bbr"; then
-        if [[ -e /etc/sysctl.d/99-tofu-bbr.conf ]]; then
-            warn "发现已有 /etc/sysctl.d/99-tofu-bbr.conf，未覆盖该文件；请手动检查 BBR 设置。"
+
+    local target_buf=8388608
+    local need_bbr=0 need_fq_sysctl=0 need_rmem=0 need_wmem=0 need_slow=0
+    [[ "$cur_cc" != "bbr" ]] && need_bbr=1
+    [[ "$cur_qdisc" != "fq" ]] && need_fq_sysctl=1
+    [[ "$cur_rmem" =~ ^[0-9]+$ ]] && (( cur_rmem < target_buf )) && need_rmem=1
+    [[ "$cur_wmem" =~ ^[0-9]+$ ]] && (( cur_wmem < target_buf )) && need_wmem=1
+    [[ "$cur_slow" =~ ^[0-9]+$ && "$cur_slow" != "0" ]] && need_slow=1
+
+    if [[ $need_bbr -eq 1 || $need_fq_sysctl -eq 1 || $need_rmem -eq 1 || $need_wmem -eq 1 || $need_slow -eq 1 ]]; then
+        if [[ -e /etc/sysctl.d/99-tofu-bbr.conf && ! -f "${CONFIG_DIR}/tofu_bbr_managed" ]]; then
+            warn "发现已有 /etc/sysctl.d/99-tofu-bbr.conf，未覆盖该文件；请手动检查 BBR 与缓冲区设置。"
         else
             mkdir -p /etc/sysctl.d 2>/dev/null || true
-            cat > /etc/sysctl.d/99-tofu-bbr.conf <<'EOF'
-net.core.default_qdisc = fq
-net.ipv4.tcp_congestion_control = bbr
-EOF
+            local sysctl_lines=""
+            if [[ $need_bbr -eq 1 || $need_fq_sysctl -eq 1 || -f "${CONFIG_DIR}/tofu_bbr_managed" ]]; then
+                sysctl_lines+="net.core.default_qdisc = fq"$'\n'
+                sysctl_lines+="net.ipv4.tcp_congestion_control = bbr"$'\n'
+            fi
+            if [[ $need_rmem -eq 1 ]]; then
+                sysctl_lines+="net.core.rmem_max = ${target_buf}"$'\n'
+            fi
+            if [[ $need_wmem -eq 1 ]]; then
+                sysctl_lines+="net.core.wmem_max = ${target_buf}"$'\n'
+            fi
+            if [[ $need_slow -eq 1 ]]; then
+                sysctl_lines+="net.ipv4.tcp_slow_start_after_idle = 0"$'\n'
+            fi
+            printf '%s' "$sysctl_lines" > /etc/sysctl.d/99-tofu-bbr.conf
             chmod 644 /etc/sysctl.d/99-tofu-bbr.conf 2>/dev/null || true
             touch "${CONFIG_DIR}/tofu_bbr_managed"
             sysctl --system >/dev/null 2>&1 || sysctl -p /etc/sysctl.d/99-tofu-bbr.conf >/dev/null 2>&1 || true
         fi
     fi
+
+    local def_iface cur_nic_qdisc=""
+    def_iface=$(get_default_route_iface)
+    if [[ -n "$def_iface" ]] && command -v tc >/dev/null 2>&1 && sysctl -n net.core.default_qdisc 2>/dev/null | grep -qw "fq"; then
+        cur_nic_qdisc=$(tc qdisc show dev "$def_iface" 2>/dev/null | awk '$2=="fq" && ($4=="root" || $3=="root"){print $2; exit}')
+        if [[ "$cur_nic_qdisc" != "fq" ]]; then
+            tc qdisc replace dev "$def_iface" root fq >/dev/null 2>&1 || true
+        fi
+    fi
+
     if sysctl -n net.ipv4.tcp_congestion_control 2>/dev/null | grep -qw "bbr"; then
-        success "Linux TCP BBR 内核加速已启用！"
+        local post_rmem post_wmem post_fq=0
+        post_rmem=$(sysctl -n net.core.rmem_max 2>/dev/null || echo 0)
+        post_wmem=$(sysctl -n net.core.wmem_max 2>/dev/null || echo 0)
+        if [[ -n "$def_iface" ]] && command -v tc >/dev/null 2>&1; then
+            tc qdisc show dev "$def_iface" 2>/dev/null | awk '$2=="fq" && ($4=="root" || $3=="root"){found=1} END{exit !found}' && post_fq=1
+        elif sysctl -n net.core.default_qdisc 2>/dev/null | grep -qw "fq"; then
+            post_fq=1
+        fi
+        if [[ $post_fq -eq 1 && "$post_rmem" =~ ^[0-9]+$ && "$post_wmem" =~ ^[0-9]+$ ]] && (( post_rmem >= target_buf && post_wmem >= target_buf )); then
+            success "Linux TCP BBR 内核加速已启用（含 fq 队列与 8MB+ 缓冲区）！"
+        else
+            success "Linux TCP BBR 内核加速已启用！"
+        fi
     else
         warn "当前内核或容器环境未能启用 BBR（不影响基础节点部署）。"
     fi

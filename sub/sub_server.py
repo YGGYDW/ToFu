@@ -223,8 +223,14 @@ def generate_links(env):
         pin_param = f'pinSHA256={hy2_pin}&' if hy2_pin else ''
         link_hy2 = f'hysteria2://{uuid}@{host_ip}:{p_hy2}?{hop_params}security=tls&alpn=h3&{pin_param}sni={tls_sni_q}#{frag_h}'
 
-    pin_x_params = f'&pcs={cert_sha}&pinnedPeerCertSha256={cert_sha}' if cert_sha else ''
-    link_xhttp = f'vless://{uuid}@{host_ip}:{p_xhttp}?encryption=none&security=tls&sni={tls_sni_q}&type=xhttp&path=%2Fxraybox-{uuid}&mode=auto{pin_x_params}#{frag_x}'
+    xhttp_has_domain_cert = (env.get('XHTTP_REUSE_HY2_CERT', '0') == '1' and hy2_mode == '2' and bool(hy2_domain))
+    if xhttp_has_domain_cert:
+        xhttp_host_q = urllib.parse.quote(hy2_domain, safe='.-_~')
+        xhttp_sni_q = urllib.parse.quote(hy2_domain, safe='-._~')
+        link_xhttp = f'vless://{uuid}@{xhttp_host_q}:{p_xhttp}?encryption=none&security=tls&sni={xhttp_sni_q}&type=xhttp&path=%2Fxraybox-{uuid}&mode=auto#{frag_x}'
+    else:
+        pin_x_params = f'&pcs={cert_sha}&pinnedPeerCertSha256={cert_sha}' if cert_sha else ''
+        link_xhttp = f'vless://{uuid}@{host_ip}:{p_xhttp}?encryption=none&security=tls&sni={tls_sni_q}&type=xhttp&path=%2Fxraybox-{uuid}&mode=auto{pin_x_params}#{frag_x}'
 
     cf_domain = env.get('CF_CDN_DOMAIN', '').strip()
     p_cdn = str(_safe_int(env.get('CF_CDN_PORT'), 2083))
@@ -340,17 +346,20 @@ def generate_clash_yaml(env, profile='default'):
         yaml_parts.append(f'    fingerprint: "{":".join(hy2_fingerprint[i:i + 2] for i in range(0, 64, 2)).upper()}"')
     yaml_parts.append('')
 
-    cert_fingerprint = _certificate_sha256_pin(env.get('CERT_SHA256'))
+    xhttp_has_domain_cert = (env.get('XHTTP_REUSE_HY2_CERT', '0') == '1' and hy2_has_domain_cert)
+    xhttp_server = yaml_hy2_server if xhttp_has_domain_cert else yaml_ip
+    xhttp_sni = hy2_domain if xhttp_has_domain_cert else tls_sni
+    cert_fingerprint = '' if xhttp_has_domain_cert else _certificate_sha256_pin(env.get('CERT_SHA256'))
     yaml_parts.extend([
         f'  - name: "{n_xhttp}"',
         '    type: vless',
-        f'    server: {yaml_ip}',
+        f'    server: {xhttp_server}',
         f'    port: {p_xhttp}',
         f'    uuid: {uuid}',
         '    network: xhttp',
         '    tls: true',
         '    udp: true',
-        f'    servername: {tls_sni}',
+        f'    servername: {xhttp_sni}',
         '    xhttp-opts:',
         f'      path: /xraybox-{uuid}',
         '      mode: auto',
@@ -517,18 +526,21 @@ def generate_singbox_json(env, profile='default', include_xhttp=True):
     ]
 
     if include_xhttp:
+        xhttp_has_domain_cert = (env.get('XHTTP_REUSE_HY2_CERT', '0') == '1' and hy2_has_domain_cert)
+        xhttp_server = hy2_domain if xhttp_has_domain_cert else ip
+        xhttp_sni = hy2_domain if xhttp_has_domain_cert else tls_sni
         xhttp_tls = {
             'enabled': True,
-            'server_name': tls_sni,
+            'server_name': xhttp_sni,
             'insecure': False
         }
-        xhttp_pin = _singbox_certificate_sha256(env.get('CERT_SHA256'))
+        xhttp_pin = '' if xhttp_has_domain_cert else _singbox_certificate_sha256(env.get('CERT_SHA256'))
         if xhttp_pin:
             xhttp_tls['certificate_sha256'] = [xhttp_pin]
         outbounds.append({
             'type': 'vless',
             'tag': n_xhttp,
-            'server': ip,
+            'server': xhttp_server,
             'server_port': p_xhttp,
             'uuid': uuid,
             'transport': {
