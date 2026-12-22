@@ -164,10 +164,7 @@ PY
 
 register_warp_wireguard() {
     local out_path="${1:-${WARP_WG_FILE}}"
-    local use_v6_endpoint=0 has_v6_route=0
-    if ip -6 route get 2606:4700:d0::a29f:c001 >/dev/null 2>&1; then
-        has_v6_route=1
-    fi
+    local use_v6_endpoint=0
     if [[ -z "$IPV4" ]] && ip -6 route get 2001:4860:4860::8888 >/dev/null 2>&1; then
         if ! curl -fs4m3 "https://api.ipify.org" >/dev/null 2>&1; then
             use_v6_endpoint=1
@@ -176,8 +173,6 @@ register_warp_wireguard() {
     local wg_endpoint="162.159.192.1:2408"
     if [[ $use_v6_endpoint -eq 1 ]]; then
         wg_endpoint="[2606:4700:d0::a29f:c001]:2408"
-    elif [[ $has_v6_route -eq 1 ]]; then
-        wg_endpoint="engage.cloudflareclient.com:2408"
     fi
 
     if ! command -v openssl >/dev/null 2>&1; then
